@@ -929,6 +929,7 @@ def getlabelbylangfromitem(item, lang):
     for li in item.labels:
         label = item.labels[li]
         if (li == lang):
+            # check if label is 'none' ?
             print("DEBUG: found label for ", item.getID() ," in lang ", lang ,": ", label)
             return label
     return None
@@ -938,6 +939,7 @@ def getlabelbyanylangfromitem(item, langs):
     for li in item.labels:
         label = item.labels[li]
         if li in langs:
+            # check if label is 'none' ?
             print("DEBUG: found label for ", item.getID() ," in lang ", li ,": ", label)
             return label
     return None
@@ -1347,6 +1349,7 @@ def getlanguageqcode(lang):
     d_langqcode["portugali"] = "Q5146"
     d_langqcode["por"] = "Q5146" # langcode
 
+    d_langqcode["ukraina"] = "Q8798"
     
     # useita kieliä
     #d_langqcode["mul"] = "Q20923490"
@@ -1517,6 +1520,11 @@ def add_item_source_url(repo, sourceurl):
     # todo: other sources to use? -> must have other related properties and qualifiers..
 
 
+# item, property code, target value
+#def is_qualifer_in_item():
+
+# can we add qualifier without rewriting it all?
+#def add_qualifer_to_item():
 
 
 # todo: use data from record instead from commandline
@@ -1732,6 +1740,17 @@ def add_album_properties(repo, wditem, final):
                 labelclaim.addSource(srcclaim)
 
             wditem.addClaim(labelclaim)#, summary='Adding 1 claim')
+     #else: 
+         # if there is no catalog identifier add that for matching publisher:
+         # filter out possible situations where wrong identifier has been removed so don't re-add..
+        #propclaims = wditem.claims.get('P264', [])
+        #for claim in propclaims:
+        #    qid = claim.getTarget().id
+        #    if qid in final.publishers:
+                # is there qualifier for this item?
+                # if not, add
+        #        getqualifiers()
+         
 
 
     # julkaisupaikka (P291)
@@ -1932,8 +1951,9 @@ def recordstoparams(repo, commands, finnarecord = None):
             # qid given but not existing?
         #supportedlangs = {"fi", "en", "mul"}
         supportedLangs = "fi", "en", "mul"
+        #supportedLangs = "sv", "fr", "it"
         atitle = getlabelbyanylangfromitem(albumitem, supportedLangs)
-        if (atitle != ""):
+        if (atitle != "" and atitle != None):
             final.albumtitle = atitle
 
     if "type" in commands:
@@ -2392,7 +2412,7 @@ def recordstoparams(repo, commands, finnarecord = None):
 
 def create_album_item(repo, final, artistlabel):
 
-    if (final.albumtitle == None):
+    if (final.albumtitle == None or final.albumtitle == ""):
         return None
     if (artistlabel == None):
         return None
@@ -2456,20 +2476,37 @@ def create_album_item(repo, final, artistlabel):
 
 # check there is at least mul label if fr/sv/en/fi is missing:
 # label could be copied but reduction in copies might be better
-def check_and_add_labels(item, wtitle):
+def check_and_add_labels(item, final):
 
     modifiedItem = False
-    if (wtitle == "" or wtitle == None):
-        print("no label given, trying english")
-        wtitle = getlabelbylangfromitem(item, 'en')
-    if (wtitle == "" or wtitle == None):
-        print("no label given, trying finnish")
-        wtitle = getlabelbylangfromitem(item, 'fi')
-    if (wtitle == "" or wtitle == None):
-        print("no label given, trying mul")
-        wtitle = getlabelbylangfromitem(item, 'mul')
 
-    if (wtitle == "" or wtitle == None):
+    # try to use label from wikidata by one of supported languages:
+    # try to prioritize
+    wdtitle = ""
+    if (wdtitle == "" or wdtitle == None):
+        print("no label given, trying english")
+        wdtitle = getlabelbylangfromitem(item, 'en')
+    if (wdtitle == "" or wdtitle == None):
+        print("no label given, trying finnish")
+        wdtitle = getlabelbylangfromitem(item, 'fi')
+    if (wdtitle == "" or wdtitle == None):
+        print("no label given, trying mul")
+        wdtitle = getlabelbylangfromitem(item, 'mul')
+
+    if (wdtitle == "" or wdtitle == None):
+        print("no label given, trying alternates")
+        supportedLangs = "sv", "fr", "it", "de"
+        wdtitle = getlabelbyanylangfromitem(item, supportedLangs)
+        
+
+    # if label is not found in wikidata but we have a finna-record:
+    # try to set label with title from record instead
+
+    if ((wdtitle == "" or wdtitle == None) and final.albumtitle != ""):
+        print("no label found for item, using album title", final.albumtitle)
+        wdtitle = final.albumtitle
+
+    if (wdtitle == "" or wdtitle == None):
         print("no label found for item")
         return False
 
@@ -2491,7 +2528,7 @@ def check_and_add_labels(item, wtitle):
     for lang in supportedLangs:
         if lang not in item.labels:
             # example: "fi": "Virtanen"
-            copy_labels[lang] = wtitle
+            copy_labels[lang] = wdtitle
     if (len(copy_labels) > 0):
         item.editLabels(labels=copy_labels, summary="Adding missing labels.")
         modifiedItem = True
@@ -2542,7 +2579,11 @@ def add_album(commands, finnarecord = None):
             print('WARN: qid is not for album', albumqid)
             return None
         # check if item needs label fixing
-        check_and_add_labels(album_item, final.albumtitle)
+        check_and_add_labels(album_item, final)
+        
+    if (album_item == None):
+        print('WARN: could not get album item')
+        return None
 
     # only add given properties
     print('Adding properties...')
