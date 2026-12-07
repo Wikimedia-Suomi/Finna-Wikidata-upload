@@ -1349,7 +1349,11 @@ def getlanguageqcode(lang):
     d_langqcode["portugali"] = "Q5146"
     d_langqcode["por"] = "Q5146" # langcode
 
+    d_langqcode["japani"] = "Q5287"
+    d_langqcode["jpn"] = "Q5287" # ISO 639-2
+
     d_langqcode["ukraina"] = "Q8798"
+    d_langqcode["ukr"] = "Q8798" # ISO 639-2
     
     # useita kieliä
     #d_langqcode["mul"] = "Q20923490"
@@ -1390,6 +1394,14 @@ def isArtistItem(item):
             return True
         # kansanmusiikkiyhtye (Q113292621)
         if (qid == 'Q113292621'):
+            return True
+        
+        # musiikkikollektiivi (Q6942541)
+        if (qid == 'Q6942541'):
+            return True
+        
+        #virtuaaliyhtye (Q3736859)
+        if (qid == 'Q3736859'):
             return True
         
         # black metal -yhtye (Q106581115)
@@ -1529,11 +1541,220 @@ def add_item_source_url(repo, sourceurl):
 
 # todo: use data from record instead from commandline
 
+# create properties on new item:
+# no item to check yet, just batch claims
+def create_album_properties(repo, final):
+
+    claimlist = []
+
+    print("Adding claim: instance of, ", final.instancetype)
+    claim = pywikibot.Claim(repo, 'P31')
+    target = pywikibot.ItemPage(repo, final.instancetype)
+    claim.setTarget(target)
+    claimlist.append(claim)
+
+    # note: it might be possible there is more than one artist,
+    # such as split-albums, so prepare for a list
+    for artist_qcode in final.artists:
+        
+        print("Adding claim: artist", artist_qcode)
+        artistclaim = add_item_link(repo, 'P175', artist_qcode)
+
+        # add source if given
+        if (final.sourceurl != ""):
+            srcclaim = add_item_source_url(repo, final.sourceurl)
+            artistclaim.addSource(srcclaim)
+
+        claimlist.append(artistclaim)
+
+    # tuottaja (P162)
+    for prodcode in final.producers:
+
+        #if prodcode in existingproducerqcodes:
+        #    print("Producer exists for ", prodcode)
+        #    continue
+
+        print("Adding claim: producer for ", prodcode)
+        prodclaim = add_item_link(repo, 'P162', prodcode)
+
+        # add source if given
+        if (final.sourceurl != ""):
+            srcclaim = add_item_source_url(repo, final.sourceurl)
+            prodclaim.addSource(srcclaim)
+
+        claimlist.append(prodclaim)
+
+
+    # jakelumuoto (P437), LP, CD, digitaalinen jakelu..
+    # CD might be simple to get, other formats maybe not
+    for rform in final.releaseformat:
+        print("Adding claim: releaseformat ", rform)
+
+        rfclaim = add_item_link(repo, 'P437', rform)
+
+        if (final.sourceurl != ""):
+            srcclaim = add_item_source_url(repo, final.sourceurl)
+            rfclaim.addSource(srcclaim)
+
+        claimlist.append(rfclaim)
+
+    # äänityspaikka (P483)
+    # -> not always parseable in finna data (if given)
+    for rcode in final.recordedat:
+
+        print("Adding claim: recording location ", rcode)
+        rlclaim = add_item_link(repo, 'P483', rcode)
+
+        # add source if given
+        if (final.sourceurl != ""):
+            srcclaim = add_item_source_url(repo, final.sourceurl)
+            rlclaim.addSource(srcclaim)
+
+        claimlist.append(rlclaim)
+
+
+    # kesto (P2047) (sekuntia)
+    # need to format into WbQuantity
+    if (final.duration != ""):
+        print("Adding claim: duration")
+
+        # set duration in seconds
+        wbquant = getwbquantity(repo, final.duration, 'Q11574')
+        claim = pywikibot.Claim(repo, 'P2047')
+        claim.setTarget(wbquant)
+        
+        if (final.sourceurl != ""):
+            srcclaim = add_item_source_url(repo, final.sourceurl)
+            claim.addSource(srcclaim)
+
+        claimlist.append(claim)
+ 
+    # release date julkaisupäivä (P577) (date formatting?)
+
+    # TODO: parse full date to wikibase-date (if given)
+
+    if (final.year != ""):
+        print("Adding claim: release date")
+
+        # only year now
+        wbdate = getwbdate(int(final.year))
+        claim = pywikibot.Claim(repo, 'P577')
+        #target = pywikibot.ItemPage(repo, released) 
+        claim.setTarget(wbdate)
+        
+        if (final.sourceurl != ""):
+            srcclaim = add_item_source_url(repo, final.sourceurl)
+            claim.addSource(srcclaim)
+
+        claimlist.append(claim)
+
+    # genre
+    for gcode in final.genres:
+
+        print("Adding claim: genre for ", gcode)
+        genreclaim = add_item_link(repo, 'P136', gcode)
+
+        # add source if given
+        if (final.sourceurl != ""):
+            srcclaim = add_item_source_url(repo, final.sourceurl)
+            genreclaim.addSource(srcclaim)
+
+        claimlist.append(genreclaim)
+
+    # kieli, language(s) of the album - may be multiple
+    for langqcode in final.languages:
+        
+        # switch to sparql to fetch items by languages:
+        # TODO: need a query by specific property with ISO-code instead of label
+        
+        print("Adding claim: language for ", langqcode)
+        langclaim = add_item_link(repo, 'P407', langqcode)
+
+        # add source if given
+        if (final.sourceurl != ""):
+            srcclaim = add_item_source_url(repo, final.sourceurl)
+            langclaim.addSource(srcclaim)
+
+        claimlist.append(langclaim)
+
+    # teoksen tyyppi (P7937) - release type
+    # (studio, live..)
+    if (final.releasetype != ""):
+    
+        print("Adding claim: type", final.releasetype)
+        typeclaim = add_item_link(repo, 'P7937', final.releasetype)
+
+        # add source if given
+        if (final.sourceurl != ""):
+            srcclaim = add_item_source_url(repo, final.sourceurl)
+            typeclaim.addSource(srcclaim)
+
+        claimlist.append(typeclaim)#, summary='Adding 1 claim')
+
+    # levymerkki (P264)
+    # note: might have multiple publishers..
+    # -> in some cases, should be parsed/split 
+    for lq in final.publishers:
+        
+        print("Adding claim: record label", lq)
+        labelclaim = add_item_link(repo, 'P264', lq)
+        
+        # TODO: for multiple identifiers, add multiple entries instead of grouping under one?
+        # add qualifier catalog number if known, may have multiple
+        # luettelointitunnus (P528)
+        for catid in final.catalogidentifiers:
+            print("Adding claim: catalog identifier", catid)
+            
+            catclaim = add_item_qualifier(repo, 'P528', catid)
+            labelclaim.addQualifier(catclaim)
+        
+        # add source if given
+        if (final.sourceurl != ""):
+            srcclaim = add_item_source_url(repo, final.sourceurl)
+            labelclaim.addSource(srcclaim)
+
+        claimlist.append(labelclaim)#, summary='Adding 1 claim')
+
+
+    # julkaisupaikka (P291)
+    # from name to qid? 
+    # maailmanlaajuinen (Q13780930)
+    # eurooppa
+    # suomi
+    for pq in final.places:
+        
+        print("Adding claim: release place", pq)
+        
+        # todo: also validate that qcode is for a city or a country?
+        # TODO: we might need even better filtering before enabling this..
+
+
+    for locq in final.location:
+        
+        print("Adding claim: release location", locq)
+        
+        # todo: also validate that qcode is for a city or a country?
+        # TODO: we might need even better filtering before enabling this..
+
+        locclaim = add_item_link(repo, 'P291', locq)
+
+        # add source if given
+        if (final.sourceurl != ""):
+            srcclaim = add_item_source_url(repo, final.sourceurl)
+            locclaim.addSource(srcclaim)
+
+        claimlist.append(locclaim)
+
+    return claimlist
+
+
 # TODO: move parsing and finding qcodes to before starting this,
 # 
 
 def add_album_properties(repo, wditem, final):
-    
+
+    claimlist = []
+
     # instance of
     if not 'P31' in wditem.claims:
         
@@ -1541,7 +1762,7 @@ def add_album_properties(repo, wditem, final):
         claim = pywikibot.Claim(repo, 'P31')
         target = pywikibot.ItemPage(repo, final.instancetype)
         claim.setTarget(target)
-        wditem.addClaim(claim)#, summary='Adding 1 claim')
+        claimlist.append(claim)
 
     # esittäjä
     if not 'P175' in wditem.claims:
@@ -1559,7 +1780,7 @@ def add_album_properties(repo, wditem, final):
                 srcclaim = add_item_source_url(repo, final.sourceurl)
                 artistclaim.addSource(srcclaim)
 
-            wditem.addClaim(artistclaim)#, summary='Adding 1 claim')
+            claimlist.append(artistclaim)
             
 
     # TODO: members of a band in specific album
@@ -1585,7 +1806,7 @@ def add_album_properties(repo, wditem, final):
                 srcclaim = add_item_source_url(repo, final.sourceurl)
                 prodclaim.addSource(srcclaim)
 
-            wditem.addClaim(prodclaim)#, summary='Adding 1 claim')
+            claimlist.append(prodclaim)
 
 
     # kappalelista (P658)
@@ -1605,7 +1826,7 @@ def add_album_properties(repo, wditem, final):
                 srcclaim = add_item_source_url(repo, final.sourceurl)
                 rfclaim.addSource(srcclaim)
 
-            wditem.addClaim(rfclaim)#, summary='Adding 1 claim')
+            claimlist.append(rfclaim)
 
 
     # äänityspaikka (P483)
@@ -1622,7 +1843,7 @@ def add_album_properties(repo, wditem, final):
                 srcclaim = add_item_source_url(repo, final.sourceurl)
                 rlclaim.addSource(srcclaim)
 
-            wditem.addClaim(rlclaim)#, summary='Adding 1 claim')
+            claimlist.append(rlclaim)
     
     # äänitysajankohta (P10135)
     # -> generally not in finna data
@@ -1643,7 +1864,7 @@ def add_album_properties(repo, wditem, final):
                 srcclaim = add_item_source_url(repo, final.sourceurl)
                 claim.addSource(srcclaim)
 
-            wditem.addClaim(claim)#, summary='Adding 1 claim')
+            claimlist.append(claim)
  
     # release date julkaisupäivä (P577) (date formatting?)
     if not 'P577' in wditem.claims:
@@ -1663,8 +1884,7 @@ def add_album_properties(repo, wditem, final):
                 srcclaim = add_item_source_url(repo, final.sourceurl)
                 claim.addSource(srcclaim)
 
-            wditem.addClaim(claim)#, summary='Adding 1 claim')
-            
+            claimlist.append(claim)
 
     # genre
     if not 'P136' in wditem.claims:
@@ -1679,8 +1899,7 @@ def add_album_properties(repo, wditem, final):
                 srcclaim = add_item_source_url(repo, final.sourceurl)
                 genreclaim.addSource(srcclaim)
 
-            wditem.addClaim(genreclaim)#, summary='Adding 1 claim')
-
+            claimlist.append(genreclaim)
 
     # kieli, language(s) of the album - may be multiple
     if not 'P407' in wditem.claims:
@@ -1698,7 +1917,7 @@ def add_album_properties(repo, wditem, final):
                 srcclaim = add_item_source_url(repo, final.sourceurl)
                 langclaim.addSource(srcclaim)
 
-            wditem.addClaim(langclaim)#, summary='Adding 1 claim')
+            claimlist.append(langclaim)
 
     # teoksen tyyppi (P7937) - release type
     # (studio, live..)
@@ -1713,7 +1932,7 @@ def add_album_properties(repo, wditem, final):
                 srcclaim = add_item_source_url(repo, final.sourceurl)
                 typeclaim.addSource(srcclaim)
 
-            wditem.addClaim(typeclaim)#, summary='Adding 1 claim')
+            claimlist.append(typeclaim)
 
     # levymerkki (P264)
     if not 'P264' in wditem.claims:
@@ -1739,7 +1958,7 @@ def add_album_properties(repo, wditem, final):
                 srcclaim = add_item_source_url(repo, final.sourceurl)
                 labelclaim.addSource(srcclaim)
 
-            wditem.addClaim(labelclaim)#, summary='Adding 1 claim')
+            claimlist.append(labelclaim)
      #else: 
          # if there is no catalog identifier add that for matching publisher:
          # filter out possible situations where wrong identifier has been removed so don't re-add..
@@ -1774,7 +1993,7 @@ def add_album_properties(repo, wditem, final):
                 #srcclaim = add_item_source_url(repo, final.sourceurl)
                 #placeclaim.addSource(srcclaim)
 
-            #wditem.addClaim(placeclaim)#, summary='Adding 1 claim')
+            #claimlist.append(placeclaim)#, summary='Adding 1 claim')
 
         for locq in final.location:
             
@@ -1790,7 +2009,7 @@ def add_album_properties(repo, wditem, final):
                 srcclaim = add_item_source_url(repo, final.sourceurl)
                 locclaim.addSource(srcclaim)
 
-            wditem.addClaim(locclaim)#, summary='Adding 1 claim')
+            claimlist.append(locclaim)
 
     # luettelointitunnus (P528)
     # -> only use as qualifier for release instead of as own property
@@ -1802,15 +2021,14 @@ def add_album_properties(repo, wditem, final):
             #if (final.sourceurl != ""):
             #    srcclaim = add_item_source_url(repo, final.sourceurl)
             #    catclaim.addSource(srcclaim)
-            #wditem.addClaim(catclaim)#, summary='Adding 1 claim')
+            #claimlist.append(catclaim)#, summary='Adding 1 claim')
 
+    return claimlist
 
 # external identifiers
 def add_album_identifiers(repo, wditem, commands):
-    
-    # can we add all at once this way?
-    # no, not supported..
-    #vclaimlist = []
+
+    claimlist = []
     
     # discogs master
     if not 'P1954' in wditem.claims:
@@ -1819,8 +2037,7 @@ def add_album_identifiers(repo, wditem, commands):
             
             print("Adding claim: discogs master")
             vclaim = add_item_value(repo, 'P1954', discogs)
-            wditem.addClaim(vclaim)#, summary='Adding 1 claim')
-            #vclaimlist.append(vclaim)
+            claimlist.append(vclaim)#, summary='Adding 1 claim')
 
     if not 'P2206' in wditem.claims:
         if "discogsrelease" in commands:
@@ -1828,8 +2045,7 @@ def add_album_identifiers(repo, wditem, commands):
             
             print("Adding claim: discogs release")
             vclaim = add_item_value(repo, 'P2206', discogs)
-            wditem.addClaim(vclaim)#, summary='Adding 1 claim')
-            #vclaimlist.append(vclaim)
+            claimlist.append(vclaim)#, summary='Adding 1 claim')
 
     # metal archives release
     if not 'P2721' in wditem.claims:
@@ -1838,8 +2054,7 @@ def add_album_identifiers(repo, wditem, commands):
             
             print("Adding claim: metal archives release")
             vclaim = add_item_value(repo, 'P2721', metalarc)
-            wditem.addClaim(vclaim)#, summary='Adding 1 claim')
-            #vclaimlist.append(vclaim)
+            claimlist.append(vclaim)#, summary='Adding 1 claim')
 
 
     # julkaisun MusicBrainz-tunniste (P5813)
@@ -1853,10 +2068,10 @@ def add_album_identifiers(repo, wditem, commands):
             
             print("Adding claim: musicbrainz release group")
             vclaim = add_item_value(repo, 'P436', mbgroup)
-            wditem.addClaim(vclaim)#, summary='Adding 1 claim')
-            #vclaimlist.append(vclaim)
+            claimlist.append(vclaim)#, summary='Adding 1 claim')
 
-    #wditem.addClaim(vclaimlist)#, summary='Adding claims')
+    return claimlist
+
 
 def get_artist_label(repo, final, lang='fi'):
 
@@ -1923,6 +2138,11 @@ def check_if_album_exists_by_name(repo, albumtitle, artistqcode):
     # for now, just assume it doesn't..
     return False
 
+def skipsearchfor_genre(genre):
+    toskip = ["albumit (äänitteet)"]
+    if genre in toskip:
+        return True
+    return False
 
 # find wikidata items for different fields before starting writing to wikidata
 #
@@ -2126,6 +2346,8 @@ def recordstoparams(repo, commands, finnarecord = None):
         if (langqcode != ""):
             # avoid duplicates, catch errors
             addtolist(final.languages, langqcode)
+        else:
+            print("WARN: unsupported language", alang)
 
     # find qid by asteri-id: needs federated sparql?
     # or try with kanto-id property first?
@@ -2158,6 +2380,10 @@ def recordstoparams(repo, commands, finnarecord = None):
         if (endswith(gname, ";") == True):
             gname = removelastchar(gname)
             gname = gname.strip()
+            
+        if (skipsearchfor_genre(gname) == True):
+            print("DEBUG: skipping search for genre name:", gname)
+            continue
 
         print("DEBUG: looking for genre name:", gname)
         
@@ -2321,6 +2547,9 @@ def recordstoparams(repo, commands, finnarecord = None):
     # publishing location/area, if we have yso-id try that first
     if (len(finnarecord.locationyso) > 0):
         for locyso in finnarecord.locationyso:
+            
+            # TODO: check, if it not plain id but url -> skip query?
+            
             # search from yso-property by yso-id
             loclist = searchbySparqlPropValue(repo, "P2347", locyso)
             if (len(loclist) == 0):
@@ -2410,7 +2639,29 @@ def recordstoparams(repo, commands, finnarecord = None):
 
     return final
 
-def create_album_item(repo, final, artistlabel):
+def get_album_labels(final, artistlabel):
+
+    if (final.albumtitle == None or final.albumtitle == ""):
+        return None
+    #if (artistlabel == None):
+    #    return None
+
+    # test, might need to separate when using api?
+    #data = {"en": final.albumtitle, "fi": final.albumtitle, "sv": final.albumtitle, "fr": final.albumtitle, "mul": final.albumtitle}
+
+    # just make a list for languages supported..
+
+    labels = {}
+
+    labels['mul'] = {'language': 'mul', 'value': final.albumtitle}
+    labels['fi'] = {'language': 'fi', 'value': final.albumtitle}
+    labels['en'] = {'language': 'en', 'value': final.albumtitle}
+    labels['sv'] = {'language': 'sv', 'value': final.albumtitle}
+    labels['fr'] = {'language': 'fr', 'value': final.albumtitle}
+    
+    return labels
+
+def get_album_descriptions(final, artistlabel):
 
     if (final.albumtitle == None or final.albumtitle == ""):
         return None
@@ -2432,6 +2683,7 @@ def create_album_item(repo, final, artistlabel):
         albumtype = "single"
     else:
         albumtype = "album"
+
 
     album_desc_en = albumtype + " by " + artistlabel
     #album_desc_fi = artistlabel + " albumi"
@@ -2457,22 +2709,19 @@ def create_album_item(repo, final, artistlabel):
         #album_desc_es = album_desc_es + " de " + year
         #album_desc_it = album_desc_it + " del " + year
         #album_desc_pt = album_desc_pt + " de " + year
-    
-    data = {"labels": {"en": final.albumtitle, "fi": final.albumtitle, "sv": final.albumtitle, "fr": final.albumtitle, "mul": final.albumtitle},
-    "descriptions": {"en": album_desc_en, "sv": album_desc_sv, "fr": album_desc_fr}}
 
+    #data = {"en": album_desc_en, "sv": album_desc_sv, "fr": album_desc_fr}
 
-    print('Creating a new album item for', final.albumtitle)
+    desclist = {}
 
-    #create item
-    newitem = pywikibot.ItemPage(repo, None)
-    
-    newitem.editEntity(data, summary=u'Edited item: set labels, descriptions')
+    #desclist['mul'] = # not applicable
+    #desclist['fi'] = # too complex to inflect automatically
+    desclist['en'] = {'language': 'en', 'value': album_desc_en}
+    desclist['sv'] = {'language': 'sv', 'value': album_desc_sv}
+    desclist['fr'] = {'language': 'fr', 'value': album_desc_fr}
 
-    # reload, ensure it is created
-    # can we skip this and leave to later?
-    newitem.get()
-    return newitem
+    return desclist
+
 
 # check there is at least mul label if fr/sv/en/fi is missing:
 # label could be copied but reduction in copies might be better
@@ -2537,6 +2786,63 @@ def check_and_add_labels(item, final):
         item.get()
     return modifiedItem
 
+# send whole album claims in one batch
+def create_mediaitem_payload(site, data, summary):
+    
+    # Reload file_page to be sure that we have updated page_id
+
+    # site: wikidatawiki ?
+    # summary: ?
+
+    csrf_token = site.tokens['csrf']
+    payload = {
+        'action': 'wbeditentity',
+        'format': u'json',
+        'new': 'item',
+        #'id': media_identifier, # not applicable for wikidata?
+        #'site': wikidatawiki, # wikidatawiki is not defined
+        'summary': summary, 
+        'data':  json.dumps(data),
+        'token': csrf_token,
+        #'lag': 5, # 5 seconds is default
+        #'bot': False,  # in case you're using a bot account (which you should)
+        'bot': True,  # in case you're using a bot account (which you should)
+    }
+    print(payload)
+    
+    request = site.simple_request(**payload)
+    ret = request.submit()
+    return ret
+
+# send claims for editing existing item
+def edit_mediaitem_payload(site, mid, data, summary):
+    
+    # Reload file_page to be sure that we have updated page_id
+
+    # site: wikidatawiki ?
+    # summary: ?
+
+    csrf_token = site.tokens['csrf']
+    payload = {
+        'action': 'wbeditentity',
+        'format': u'json',
+        #'new': 'item', # not new?
+        'id': mid, # qcode
+        #'site': wikidatawiki, # wikidatawiki is not defined
+        'summary': summary, 
+        'data':  json.dumps(data),
+        'token': csrf_token,
+        #'lag': 5, # 5 seconds is default
+        #'bot': False,  # in case you're using a bot account (which you should)
+        'bot': True,  # in case you're using a bot account (which you should)
+    }
+    print(payload)
+    
+    request = site.simple_request(**payload)
+    ret = request.submit()
+    return ret
+
+
 def add_album(commands, finnarecord = None):
 
     wdsite = pywikibot.Site('wikidata', 'wikidata')
@@ -2560,6 +2866,9 @@ def add_album(commands, finnarecord = None):
     album_item = {}
     if (len(albumqid) == 0):
         
+        # TODO: just use final.artists without lookup when given ?
+        # do we need to check wikidata for it ?
+        
         # just check given parameter makes sense,
         # if we are just updating an album this might not be necessary,
         # but we should validate it if we are adding it to an album..
@@ -2567,35 +2876,91 @@ def add_album(commands, finnarecord = None):
         if (artistlabel == None or artistlabel == ""):
             print('WARN: cannot create, artist unknown')
             return None
+
+        print('Creating a new album item for', final.albumtitle)
         
-        # create new item by given name:
+        # create labels and descriptions for new item by given name:
         # add description with artist and year
         #
-        album_item = create_album_item(repo, final, artistlabel)
+        labeldata = get_album_labels(final, artistlabel)
+        descdata = get_album_descriptions(final, artistlabel)
+        claimlist = create_album_properties(repo, final)
+
+        json_claims = []
+        for claim in claimlist:
+            if claim:
+                claim = claim.toJSON()
+                json_claims.append(claim)
+
+        jsonpayload = {
+            'labels': labeldata,
+            'descriptions': descdata,
+            'claims': json_claims
+        }
+
+        print('Sending payload for:', final.albumtitle)
+        summary =  'adding album for: ' + artistlabel
+
+        create_mediaitem_payload(wdsite, jsonpayload, summary)
+        
+        print('Created:', final.albumtitle)
+        return
+
+        
     else:
         # update/expand existing album
         album_item = getitembyqcode(repo, albumqid)
+        if (album_item == None):
+            print('WARN: could not get album item')
+            return None
         if (isAlbumItem(album_item) == False):
             print('WARN: qid is not for album', albumqid)
             return None
+
         # check if item needs label fixing
         check_and_add_labels(album_item, final)
-        
-    if (album_item == None):
-        print('WARN: could not get album item')
-        return None
 
-    # only add given properties
-    print('Adding properties...')
-    add_album_properties(repo, album_item, final)
+        # only add given properties
+        print('Adding properties...')
+        claimsprop = add_album_properties(repo, album_item, final)
 
-    # identifiers for other databases and so on
-    print('Adding identifiers...')
-    add_album_identifiers(repo, album_item, commands)
+        if (len(claimsprop) > 0):
+            json_claims_props = []
+            for claim in claimsprop:
+                if claim:
+                    claim = claim.toJSON()
+                    json_claims_props.append(claim)
 
-    nid = album_item.getID()
-    print('All done', nid)
-    return nid
+            jsonpayloadprops = {
+                #'labels': labeldata,
+                #'descriptions': descdata,
+                'claims': json_claims_props
+            }
+            summary =  'adding properties to album'
+            edit_mediaitem_payload(wdsite, albumqid, jsonpayloadprops, summary)
+
+
+        # identifiers for other databases and so on
+        print('Adding identifiers...')
+        claimsidentifiers = add_album_identifiers(repo, album_item, commands)
+
+        if (len(claimsidentifiers) > 0):
+            json_claims_id = []
+            for claim in claimsidentifiers:
+                if claim:
+                    claim = claim.toJSON()
+                    json_claims_id.append(claim)
+
+            jsonpayload_id = {
+                #'labels': labeldata,
+                #'descriptions': descdata,
+                'claims': json_claims_id
+            }
+            summary =  'adding identifiers to album'
+            edit_mediaitem_payload(wdsite, albumqid, jsonpayload_id, summary)
+
+
+        print('Editing done')
 
 
 # check and parse information in record..

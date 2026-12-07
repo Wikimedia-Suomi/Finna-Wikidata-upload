@@ -836,14 +836,145 @@ def add_muslabel_api(commands):
 
     print('preparing edit...')
 
-    edit_mediaitem(wdsite, final, json_data)
+    add_mediaitem_payload(wdsite, final, json_data)
 
     print('all done')
 
 
+# used when batching claims
+def get_labels_for_item(labelname):
+    
+    labels = {}
+    
+    labels['mul'] = {'language': 'mul', 'value': labelname}
+    labels['fi'] = {'language': 'fi', 'value': labelname}
+    labels['en'] = {'language': 'en', 'value': labelname}
+    #labels['fr'] = {'language': 'fr', 'value': labelname}
+    #labels['sv'] = {'language': 'sv', 'value': labelname}
+    
+    # labels[title.lang] = {'language': title.lang, 'value': title.text}
+    # labels[summary.lang] = {'language': summary.lang, 'value': summary.text}
+
+    return labels
+
+# used when batching claims
+def create_claim_item(site, prop, qid):
+    claim = pywikibot.Claim(site, prop)
+    claim_target = pywikibot.ItemPage(site, qid)
+    claim.setTarget(claim_target)
+
+    return claim
+
+# used when batching claims
+def create_claim_value(site, prop, value):
+    claim_target = value
+    claim = pywikibot.Claim(site, prop)
+    claim.setTarget(claim_target)
+
+    return claim
+
+# used to make batch of claims
+def create_claims(site, final):
+
+    claims = []
+    
+    claim = create_claim_item(site, 'P31', 'Q18127')
+    claims.append(claim)
+    
+    # year
+
+
+    # valtio
+    #claim = create_claim_item(site, 'P17', '')
+    #claims.append(claim)
+
+    if "metalarchives" in commands:
+        mclaim = create_claim_value(site, 'P8166', commands["metalarchives"])
+        claims.append(mclaim)
+
+    if "discogs" in commands:
+        dclaim = create_claim_value(site, 'P1955', commands["discogs"])
+        claims.append(dclaim)
+
+    if "mbzlabel" in commands:
+        mbclaim = create_claim_value(site, 'P966', commands["mbzlabel"])
+        claims.append(mbclaim)
+
+
+    json_claims = []
+    for claim in claims:
+        if claim:
+            claim = claim.toJSON()
+            json_claims.append(claim)
+
+    # labels for item
+    labels = get_labels_for_item(final.labelname)
+
+    ret = {
+        'labels': labels,
+        'claims': json_claims
+    }
+
+    return ret
+    
+
+#def get_token():
+    # action=query&meta=tokens
+
+# TODO: can we use this in wikidata?
+# Edit Wikimedia Commons mediaitem using wbeditentity
+#def edit_mediaitem(site, page_title, data):
+def add_mediaitem_payload(site, final, data):
+    
+    # Reload file_page to be sure that we have updated page_id
+
+    #file_page = pywikibot.FilePage(site, page_title)
+    #media_identifier = 'M' + str(file_page.pageid) # what is in pageid on error?
+    #print("media identifier: ", media_identifier)
+
+    # site: wikidatawiki ?
+    # summary: ?
+
+    csrf_token = site.tokens['csrf']
+    payload = {
+        'action': 'wbeditentity',
+        'format': u'json',
+        'new': 'item',
+        #'id': media_identifier, # not applicable for wikidata?
+        #'site': wikidatawiki, # wikidatawiki is not defined
+        #'summary': 'creating new item', #+ final.labelname,
+        'data':  json.dumps(data),
+        'token': csrf_token,
+        #'lag': 5, # 5 seconds is default
+        #'bot': False,  # in case you're using a bot account (which you should)
+        'bot': True,  # in case you're using a bot account (which you should)
+    }
+    print(payload)
+    
+    request = site.simple_request(**payload)
+    ret = request.submit()
+    return ret
+
+
+# todo: alternate method to search qid by label
+#def searchlabel():
+    # curl -s -G 'https://www.wikidata.org/w/api.php' -H "User-Agent: $UA" --data-urlencode 'action=wbsearchentities' --data-urlencode 'search=Einstein' --data-urlencode 'language=en' --data-urlencode 'type=item' --data-urlencode 'format=json' --data-urlencode 'formatversion=2' 
+    
+    # curl -s -G 'https://query.wikidata.org/sparql' -H "User-Agent: $UA" -H 'Accept: application/sparql-results+json' --data-urlencode "query=PREFIX wd: <http://www.wikidata.org/entity/> PREFIX rdfs:<http://www.w3.org/2000/01/rdf-schema#> SELECT ?item ?label WHERE { VALUES ?item { $VALUES } ?item rdfs:label ?label . FILTER(LANG(?label)='en') }"
+    
+    #SELECT ?item ?label WHERE {
+    #VALUES ?item { wd:Q16834800 wd:Q937 wd:Q901448 wd:Q1309274
+    #               wd:Q26854017 wd:Q1892 wd:Q28739649 }
+    #?item rdfs:label ?label. FILTER(LANG(?label) = "en") }
+    
+
+# main()
+
 support_args = [
                 "muslabel",
                 "muslabelqid",
+                # year
+                # country
                 "discogs",
                 "metalarchives",
                 "mbzlabel",
@@ -895,124 +1026,6 @@ def parse_command_pars(argv):
                 exit()
 
     return commands
-
-def get_labels_for_item(labelname):
-    
-    labels = {}
-    
-    labels['mul'] = {'language': 'mul', 'value': labelname}
-    labels['fi'] = {'language': 'fi', 'value': labelname}
-    labels['en'] = {'language': 'en', 'value': labelname}
-    #labels['fr'] = {'language': 'fr', 'value': labelname}
-    #labels['sv'] = {'language': 'sv', 'value': labelname}
-    
-    # labels[title.lang] = {'language': title.lang, 'value': title.text}
-    # labels[summary.lang] = {'language': summary.lang, 'value': summary.text}
-
-    return labels
-
-def create_claim_item(site, prop, qid):
-    claim = pywikibot.Claim(site, prop)
-    claim_target = pywikibot.ItemPage(site, qid)
-    claim.setTarget(claim_target)
-
-    return claim
-
-def create_claim_value(site, prop, value):
-    claim_target = value
-    claim = pywikibot.Claim(site, prop)
-    claim.setTarget(claim_target)
-
-    return claim
-
-
-def create_claims(site, final):
-
-    claims = []
-    
-    claim = create_claim_item(site, 'P31', 'Q18127')
-    claims.append(claim)
-
-    if "metalarchives" in commands:
-        mclaim = create_claim_value(site, 'P8166', commands["metalarchives"])
-        claims.append(mclaim)
-
-    if "discogs" in commands:
-        dclaim = create_claim_value(site, 'P1955', commands["discogs"])
-        claims.append(dclaim)
-
-    if "mbzlabel" in commands:
-        mbclaim = create_claim_value(site, 'P966', commands["mbzlabel"])
-        claims.append(mbclaim)
-
-
-    json_claims = []
-    for claim in claims:
-        if claim:
-            claim = claim.toJSON()
-            json_claims.append(claim)
-
-    # labels for item
-    labels = get_labels_for_item(final.labelname)
-
-    ret = {
-        'labels': labels,
-        'claims': json_claims
-    }
-
-    return ret
-    
-
-#def get_token():
-    # action=query&meta=tokens
-
-# TODO: can we use this in wikidata?
-# Edit Wikimedia Commons mediaitem using wbeditentity
-#def edit_mediaitem(site, page_title, data):
-def edit_mediaitem(site, final, data):
-    
-    # Reload file_page to be sure that we have updated page_id
-
-    #file_page = pywikibot.FilePage(site, page_title)
-    #media_identifier = 'M' + str(file_page.pageid) # what is in pageid on error?
-    #print("media identifier: ", media_identifier)
-
-    # site: wikidatawiki ?
-    # summary: ?
-
-    csrf_token = site.tokens['csrf']
-    payload = {
-        'action': 'wbeditentity',
-        'format': u'json',
-        'new': 'item',
-        #'id': media_identifier, # not applicable for wikidata?
-        #'site': wikidatawiki, # wikidatawiki is not defined
-        #'summary': 'creating new item', #+ final.labelname,
-        'data':  json.dumps(data),
-        'token': csrf_token,
-        #'bot': False,  # in case you're using a bot account (which you should)
-        'bot': True,  # in case you're using a bot account (which you should)
-    }
-    print(payload)
-    
-    request = site.simple_request(**payload)
-    ret = request.submit()
-    return ret
-
-
-# todo: alternate method to search qid by label
-#def searchlabel():
-    # curl -s -G 'https://www.wikidata.org/w/api.php' -H "User-Agent: $UA" --data-urlencode 'action=wbsearchentities' --data-urlencode 'search=Einstein' --data-urlencode 'language=en' --data-urlencode 'type=item' --data-urlencode 'format=json' --data-urlencode 'formatversion=2' 
-    
-    # curl -s -G 'https://query.wikidata.org/sparql' -H "User-Agent: $UA" -H 'Accept: application/sparql-results+json' --data-urlencode "query=PREFIX wd: <http://www.wikidata.org/entity/> PREFIX rdfs:<http://www.w3.org/2000/01/rdf-schema#> SELECT ?item ?label WHERE { VALUES ?item { $VALUES } ?item rdfs:label ?label . FILTER(LANG(?label)='en') }"
-    
-    #SELECT ?item ?label WHERE {
-    #VALUES ?item { wd:Q16834800 wd:Q937 wd:Q901448 wd:Q1309274
-    #               wd:Q26854017 wd:Q1892 wd:Q28739649 }
-    #?item rdfs:label ?label. FILTER(LANG(?label) = "en") }
-    
-
-# main()
 
 ## main()
 if __name__ == "__main__":

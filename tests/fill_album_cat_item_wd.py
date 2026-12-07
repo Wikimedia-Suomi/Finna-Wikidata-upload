@@ -79,6 +79,14 @@ def isArtistItem(item):
         # kansanmusiikkiyhtye (Q113292621)
         if (qid == 'Q113292621'):
             return True
+
+        # musiikkikollektiivi (Q6942541)
+        if (qid == 'Q6942541'):
+            return True
+        
+        #virtuaaliyhtye (Q3736859)
+        if (qid == 'Q3736859'):
+            return True
         
         # black metal -yhtye (Q106581115)
         # subcategory of Q56816954
