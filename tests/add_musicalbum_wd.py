@@ -1747,6 +1747,23 @@ def create_album_properties(repo, final):
 
     return claimlist
 
+# helper to check if claim has sources in it
+def has_claim_source(claim):
+    claimlist = claim.getSources()
+    if (claimlist == None):
+        return False
+    if (len(claimlist) ==0):
+        return False
+    
+    # TODO: might check for same source at least when checking if our source is in list?
+    # that way we could add another source when data matches..
+    #foundsource = False
+    #for c in claimlist:
+    #    tgt = c.getTarget()
+    #    if (tgt == source):
+    #        foundsource = True
+    
+    return True
 
 # TODO: move parsing and finding qcodes to before starting this,
 # 
@@ -1807,6 +1824,27 @@ def add_album_properties(repo, wditem, final):
                 prodclaim.addSource(srcclaim)
 
             claimlist.append(prodclaim)
+    else:
+        prodclaims = wditem.claims.get('P162', [])
+        for prclaim in prodclaims:
+            # qid of producer
+            qid = prclaim.getTarget().id
+            if qid in final.producers:
+
+                print("claim for producer exists: ", qid)
+                
+                # is there source for this item?
+                # if not, add
+                if (has_claim_source(lclaim) == False and final.sourceurl != ""):
+                    print("no source for producer, adding")
+                    srcclaim = add_item_source_url(repo, final.sourceurl)
+                    
+                    # note: this seems to have immediate cmomit,
+                    # can we batch this instead?
+                    prclaim.addSource(srcclaim)
+            else:
+                # something that our source does not include?
+                print("extra producer ", qid)
 
 
     # kappalelista (P658)
@@ -1885,6 +1923,22 @@ def add_album_properties(repo, wditem, final):
                 claim.addSource(srcclaim)
 
             claimlist.append(claim)
+    else:
+        
+        dateclaims = wditem.claims.get('P577', [])
+        for dclaim in dateclaims:
+            # 
+            dtgt = dclaim.getTarget()
+            # check if same date or year
+            # note that if wikidata includes day/month and we have only year 
+            # -> do not add source to it, instead could add different entry
+            # may have multiple releases in different dates in different locations..
+
+            #if (final.year != ""):
+                # only year now
+                #wbdate = getwbdate(int(final.year))
+                # comparison: dtgt to wbdate
+        
 
     # genre
     if not 'P136' in wditem.claims:
@@ -1918,6 +1972,41 @@ def add_album_properties(repo, wditem, final):
                 langclaim.addSource(srcclaim)
 
             claimlist.append(langclaim)
+    else:
+        # TODO: also check if a language is missing?
+        # if they are removed later we don't want to keep re-adding in case of error
+        # -> think about it later
+        
+        # check if a claim with matching language should have source added to it
+        langclaims = wditem.claims.get('P407', [])
+        for lclaim in langclaims:
+            # qid of language
+            qid = lclaim.getTarget().id
+            if qid in final.languages:
+
+                print("claim for language exists: ", qid)
+                
+                # is there source for this item?
+                # if not, add
+                #claim.getSources()
+                #claim.addSource
+                if (has_claim_source(lclaim) == False and final.sourceurl != ""):
+                    print("no source for language, adding")
+                    srcclaim = add_item_source_url(repo, final.sourceurl)
+                    
+                    # note: this seems to have immediate cmomit,
+                    # can we batch this instead?
+                    lclaim.addSource(srcclaim)
+                    
+                    
+                # is there qualifier for this item?
+                # if not, add
+                #getqualifiers()
+                #claim.has_qualifier()
+            else:
+                # something that our source does not include?
+                print("extra language? ", qid)
+                
 
     # teoksen tyyppi (P7937) - release type
     # (studio, live..)
@@ -1933,6 +2022,7 @@ def add_album_properties(repo, wditem, final):
                 typeclaim.addSource(srcclaim)
 
             claimlist.append(typeclaim)
+
 
     # levymerkki (P264)
     if not 'P264' in wditem.claims:
@@ -1959,16 +2049,37 @@ def add_album_properties(repo, wditem, final):
                 labelclaim.addSource(srcclaim)
 
             claimlist.append(labelclaim)
-     #else: 
+    else: 
          # if there is no catalog identifier add that for matching publisher:
          # filter out possible situations where wrong identifier has been removed so don't re-add..
-        #propclaims = wditem.claims.get('P264', [])
-        #for claim in propclaims:
-        #    qid = claim.getTarget().id
-        #    if qid in final.publishers:
+        propclaims = wditem.claims.get('P264', [])
+        for pclaim in propclaims:
+            # qid of publisher
+            qid = pclaim.getTarget().id
+            if qid in final.publishers:
+
+                print("claim for publisher exists: ", qid)
+                
+                # is there source for this item?
+                # if not, add
+                #claim.getSources()
+                #claim.addSource
+                if (has_claim_source(pclaim) == False and final.sourceurl != ""):
+                    print("no source for publisher, adding")
+                    srcclaim = add_item_source_url(repo, final.sourceurl)
+                    
+                    # note: this seems to have immediate cmomit,
+                    # can we batch this instead?
+                    pclaim.addSource(srcclaim)
+
+                # TODO: add qualifier for catalog number if missing?
                 # is there qualifier for this item?
                 # if not, add
-        #        getqualifiers()
+                #getqualifiers()
+                #claim.has_qualifier()
+            else:
+                # might have different publishers and re-releases and so on
+                print("extra publisher: ", qid)
          
 
 
