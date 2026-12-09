@@ -1233,7 +1233,59 @@ def searchbySparqlPropValue(repo, propnum, pval):
     if (len(accepteditems) == 0):
         print("did not find item for:", pval)
     return accepteditems
+
+
+# wikidata may have first day or zeroeth day when just year.
+# might add month and day later
+#def ismatchingdate(wbdate, iyear, imonth=0, iday=0):
+def ismatchingwikidate(wbdate, iyear):
+
+    if (wbdate.calendarmodel != "http://www.wikidata.org/entity/Q1985727"):
+        print("not a supported calendat model")
+        return False
+
+    after = int(wbdate.after)
+    before = int(wbdate.before)
+    if (after != 0 or before != 0):
+        # marked as earliest/latest? but we have only year for now..
+        print("not supporting before/after currently")
+        return False
+
+    tzone = int(wbdate.timezone)
+    if (tzone != 0):
+        # should UTC for now
+        print("not supporting different timezone currently")
+        return False
     
+    prec = int(wbdate.precision)
+    if (prec < 9):
+        print("skipping year, low precision", prec)
+        return False
+    if (prec > 9):
+        # we compare with only year now, not full date:
+        # if it is something else we can't confirm it
+        print("skipping year, precision higher", prec)
+        return False
+
+    wyear = int(wbdate.year)
+    if (wyear < 1800 or wyear > 2100):
+        print("wikidata year is outside valid range", wyear)
+        return False
+    
+    #if (imonth > 0 and iday > 0):
+    #    wmonth = int(wbdate.month) 
+    #    wday = int(wbdate.day)
+    #    if (imonth != wmonth or iday != wday):
+    #        print("dates given but not matching")
+    #        return False
+    
+    if (int(wbdate.month) > 1 or int(wbdate.day) > 1):
+        print("date given, not just year")
+        return False
+    
+    if (wyear != iyear):
+        return False
+    return True
 
 # note: we need "WbTime" which is not a standard datetime
 def getwbdate(year, month=0, day=0):
@@ -1824,7 +1876,7 @@ def add_album_properties(repo, wditem, final):
                 prodclaim.addSource(srcclaim)
 
             claimlist.append(prodclaim)
-    else:
+    elif (len(final.producers) > 0):
         prodclaims = wditem.claims.get('P162', [])
         for prclaim in prodclaims:
             # qid of producer
@@ -1835,7 +1887,7 @@ def add_album_properties(repo, wditem, final):
                 
                 # is there source for this item?
                 # if not, add
-                if (has_claim_source(lclaim) == False and final.sourceurl != ""):
+                if (has_claim_source(prclaim) == False and final.sourceurl != ""):
                     print("no source for producer, adding")
                     srcclaim = add_item_source_url(repo, final.sourceurl)
                     
@@ -1865,6 +1917,24 @@ def add_album_properties(repo, wditem, final):
                 rfclaim.addSource(srcclaim)
 
             claimlist.append(rfclaim)
+    elif (len(final.releaseformat) > 0):
+        rfclaims = wditem.claims.get('P437', [])
+        for rfclaim in rfclaims:
+            # qid of producer
+            qid = rfclaim.getTarget().id
+            if qid in final.releaseformat:
+
+                print("claim for release format exists: ", qid)
+                
+                # is there source for this item?
+                # if not, add
+                if (has_claim_source(rfclaim) == False and final.sourceurl != ""):
+                    print("no source for release format, adding")
+                    srcclaim = add_item_source_url(repo, final.sourceurl)
+                    
+                    # note: this seems to have immediate cmomit,
+                    # can we batch this instead?
+                    rfclaim.addSource(srcclaim)
 
 
     # äänityspaikka (P483)
@@ -1882,6 +1952,22 @@ def add_album_properties(repo, wditem, final):
                 rlclaim.addSource(srcclaim)
 
             claimlist.append(rlclaim)
+    elif (len(final.recordedat) > 0):
+        recclaims = wditem.claims.get('P483', [])
+        for rlclaim in recclaims:
+            # qid of studio
+            qid = rlclaim.getTarget().id
+            if qid in final.recordedat:
+
+                print("claim for studio exists: ", qid)
+                if (has_claim_source(rlclaim) == False and final.sourceurl != ""):
+                    print("no source for studio, adding")
+                    srcclaim = add_item_source_url(repo, final.sourceurl)
+                    
+                    # note: this seems to have immediate cmomit,
+                    # can we batch this instead?
+                    rlclaim.addSource(srcclaim)
+            
     
     # äänitysajankohta (P10135)
     # -> generally not in finna data
@@ -1913,7 +1999,7 @@ def add_album_properties(repo, wditem, final):
             print("Adding claim: release date")
 
             # only year now
-            wbdate = getwbdate(int(final.year))
+            wbdate = pywikibot.WbTime(int(final.year))
             claim = pywikibot.Claim(repo, 'P577')
             #target = pywikibot.ItemPage(repo, released) 
             claim.setTarget(wbdate)
@@ -1923,8 +2009,10 @@ def add_album_properties(repo, wditem, final):
                 claim.addSource(srcclaim)
 
             claimlist.append(claim)
-    else:
+    elif (final.year != ""):
         
+        ireleaseyear = int(final.year)
+
         dateclaims = wditem.claims.get('P577', [])
         for dclaim in dateclaims:
             # 
@@ -1934,10 +2022,23 @@ def add_album_properties(repo, wditem, final):
             # -> do not add source to it, instead could add different entry
             # may have multiple releases in different dates in different locations..
 
-            #if (final.year != ""):
-                # only year now
-                #wbdate = getwbdate(int(final.year))
-                # comparison: dtgt to wbdate
+            print("DEBUG: Claim for release date found:", dtgt)
+            
+            ##
+            # note: direct comparison does not work reliably,
+            # wikidata may have zero as month and day, but pywikibot generates with one in them
+            ##
+            if (ismatchingwikidate(dtgt, ireleaseyear) == True):
+                print("Matching claim for release date found")
+                if (has_claim_source(dclaim) == False and final.sourceurl != ""):
+                    print("no source for release date, adding")
+                    srcclaim = add_item_source_url(repo, final.sourceurl)
+                    
+                    # note: this seems to have immediate cmomit,
+                    # can we batch this instead?
+                    dclaim.addSource(srcclaim)
+            else:
+                print("DEBUG: release date does not match:", dtgt)
         
 
     # genre
@@ -1954,6 +2055,22 @@ def add_album_properties(repo, wditem, final):
                 genreclaim.addSource(srcclaim)
 
             claimlist.append(genreclaim)
+    elif (len(final.genres) > 0):
+        genclaims = wditem.claims.get('P136', [])
+        for gclaim in genclaims:
+            # qid of genre
+            qid = gclaim.getTarget().id
+            if qid in final.genres:
+
+                print("claim for genre exists: ", qid)
+                if (has_claim_source(gclaim) == False and final.sourceurl != ""):
+                    print("no source for genre, adding")
+                    srcclaim = add_item_source_url(repo, final.sourceurl)
+                    
+                    # note: this seems to have immediate cmomit,
+                    # can we batch this instead?
+                    gclaim.addSource(srcclaim)
+
 
     # kieli, language(s) of the album - may be multiple
     if not 'P407' in wditem.claims:
@@ -1972,7 +2089,7 @@ def add_album_properties(repo, wditem, final):
                 langclaim.addSource(srcclaim)
 
             claimlist.append(langclaim)
-    else:
+    elif (len(final.languages) > 0):
         # TODO: also check if a language is missing?
         # if they are removed later we don't want to keep re-adding in case of error
         # -> think about it later
@@ -2049,7 +2166,7 @@ def add_album_properties(repo, wditem, final):
                 labelclaim.addSource(srcclaim)
 
             claimlist.append(labelclaim)
-    else: 
+    elif (len(final.publishers) > 0):
          # if there is no catalog identifier add that for matching publisher:
          # filter out possible situations where wrong identifier has been removed so don't re-add..
         propclaims = wditem.claims.get('P264', [])
@@ -2252,6 +2369,15 @@ def check_if_album_exists_by_name(repo, albumtitle, artistqcode):
 def skipsearchfor_genre(genre):
     toskip = ["albumit (äänitteet)"]
     if genre in toskip:
+        return True
+    return False
+
+def skipsearchfor_yso(yso):
+    
+    # TODO: check, if it not plain id but url -> skip query?
+    
+    toskip = ["linkki)"]
+    if yso in toskip:
         return True
     return False
 
@@ -2661,6 +2787,10 @@ def recordstoparams(repo, commands, finnarecord = None):
             
             # TODO: check, if it not plain id but url -> skip query?
             
+            if (skipsearchfor_yso(locyso) == True):
+                print("DEBUG: skipping search for yso:", locyso)
+                continue
+
             # search from yso-property by yso-id
             loclist = searchbySparqlPropValue(repo, "P2347", locyso)
             if (len(loclist) == 0):
