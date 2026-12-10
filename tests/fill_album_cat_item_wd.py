@@ -191,6 +191,8 @@ def get_existing_page_id(site, title):
             print("DEBUG: Page " + page.title() + " has id: ", pageqid)
             return pageqid
     except:
+        # throws if page is not linked to wikidata yet
+        # -> must add item and link to it
         print("Failed opening page: ", title ,".")
         return None
         
@@ -238,7 +240,7 @@ def fillcategory(artistqcode, catname, lang='fi'):
         # use edit (append missing) method if so
 
         # labels for item
-        labels = get_labels_for_item(catname)
+        labels = get_labels_for_item(catname, lang)
         
         #json_data = create_claims(wdsite, final)
         json_claims = create_add_claims(repo, artistitem, artistqcode)
@@ -249,7 +251,7 @@ def fillcategory(artistqcode, catname, lang='fi'):
         json_data = {
             'labels': labels,
             #'descriptions': descdata,
-            "sitelinks": makesitelinkjson(catname),
+            "sitelinks": makesitelinkjson(catname, lang),
             'claims': json_claims
         }
 
@@ -308,7 +310,7 @@ def fillcategory(artistqcode, catname, lang='fi'):
 
 
 # used when batching claims
-def get_labels_for_item(labelname):
+def get_labels_for_item(labelname, lang='fi'):
     
     labels = {}
 
@@ -320,7 +322,8 @@ def get_labels_for_item(labelname):
 
     return labels
 
-def get_description_for_item():
+# not in use
+def get_description_for_item(lang='fi'):
     
     labels = {}
 
@@ -434,8 +437,9 @@ def create_add_claims(site, artistitem, artistqcode):
     # action=query&meta=tokens
 
 # "sitelinks": 
-def makesitelinkjson(catname):
+def makesitelinkjson(catname, lang='fi'):
     return { "fiwiki": { "site": "fiwiki", "title": catname } }
+    #return { lang + "wiki": { "site": lang + "wiki", "title": catname } }
     
 
 # TODO: can we use this in wikidata?
