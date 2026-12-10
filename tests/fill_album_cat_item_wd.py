@@ -249,6 +249,7 @@ def fillcategory(artistqcode, catname, lang='fi'):
         json_data = {
             'labels': labels,
             #'descriptions': descdata,
+            "sitelinks": makesitelinkjson(catname),
             'claims': json_claims
         }
 
@@ -260,7 +261,7 @@ def fillcategory(artistqcode, catname, lang='fi'):
         # can we use just combination of site+link or do we need to get qcode for this?
         # or could we combine this to earlier parts?
         #edit_set_sitelink(wdsite, catqid, catname)
-
+        
         print('all done')
         
         return True
@@ -297,6 +298,10 @@ def fillcategory(artistqcode, catname, lang='fi'):
     # + summary ?
     # give qid for editing existing item?
     edit_mediaitem_payload(wdsite, catqid, json_data)
+
+    # set sitelink if does not exist ?
+    # note: verify it is not yet existing so we don't overwrite by mistake
+    #catitem.setSitelink(catname)
 
     return True
 
@@ -427,6 +432,11 @@ def create_add_claims(site, artistitem, artistqcode):
 
 #def get_token():
     # action=query&meta=tokens
+
+# "sitelinks": 
+def makesitelinkjson(catname):
+    return { "fiwiki": { "site": "fiwiki", "title": catname } }
+    
 
 # TODO: can we use this in wikidata?
 # Edit Wikimedia Commons mediaitem using wbeditentity
