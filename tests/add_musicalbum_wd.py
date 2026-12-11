@@ -2193,7 +2193,8 @@ def add_album_properties(repo, wditem, final):
                 # is there qualifier for this item?
                 # if not, add
                 #getqualifiers()
-                #claim.has_qualifier()
+                #if (claim.has_qualifier('P528') == False):
+                    
             else:
                 # might have different publishers and re-releases and so on
                 print("extra publisher: ", qid)
@@ -2668,6 +2669,8 @@ def recordstoparams(repo, commands, finnarecord = None):
             pqcodes = searchItembySparql(repo, pname, False, False, False, 'en', 'Q18127')
             if (len(pqcodes) == 0):
                 pqcodes = searchItembySparql(repo, pname, True, False, True, 'en', 'Q18127')
+            if (len(pqcodes) == 0):
+                pqcodes = searchItembySparql(repo, pname, True, False, True, 'en', 'Q1542343')
 
         if (len(pqcodes) == 0):
             print("note, no qcode for publisher:", pname)
@@ -3027,6 +3030,30 @@ def check_and_add_labels(item, final):
         item.get()
     return modifiedItem
 
+def get_existing_page_id(site, title):
+
+    # note: what to do with redirect page?
+    # 
+    try:
+        # What happens if page does not exist yet?
+        page = pywikibot.Page(site, title)
+        
+        # is None returned?
+        if (page != None):
+            # might throw exception if page does not exist in wikidata?
+            pageqid = page.data_item().getID() 
+            print("DEBUG: Page " + page.title() + " has id: ", pageqid)
+            return pageqid
+    except:
+        print("Failed opening page: ", title ,".")
+        return None
+        
+
+    if (page == None):
+        print("Could not open page: ", title ,".")
+
+    return None
+
 # send whole album claims in one batch
 def create_mediaitem_payload(site, data, summary):
     
@@ -3090,6 +3117,31 @@ def add_album(commands, finnarecord = None):
     wdsite.login()
 
     repo = wdsite.data_repository()
+    
+    # TODO: is this unnecessary complication really..?
+    # get qid of article, check type
+    if "article" in commands:
+
+        print('Checking given article:', commands['article'])
+        
+        sitelang = 'fi'
+        wikisite = pywikibot.Site(sitelang, "wikipedia")
+        wikisite.login()
+        artqid = get_existing_page_id(wikisite, commands['article'])
+        if (artqid == None or artqid < 1):
+            print('WARN: could not get article:', commands['article'])
+            return False
+        art_item = getitembyqcode(repo, artqid)
+        if (art_item == None):
+            print('WARN: could not get wikidate item by qid:', artqid)
+            return False
+
+        #if (isalbumitem(art_item) == True):
+        #    print('qid is for album:', artqid)
+        #    commands['albumqid'] = artqid
+        #if (isArtistItem(art_item) == True):
+        #    print('qid is for artist:', artqid)
+        #    commands['artistqid'] = artqid
 
     # parse finna items to qcodes, lookups by asteri-id or name(s),
     # use commandline parameters if given
@@ -3253,6 +3305,7 @@ def add_album_from_finna(commands):
 
 support_args = ["album",
                 "albumqid",
+                #"article", # artikkeli, hae qid ja tarkista tyyppi?
                 #"artist",
                 "artistqid",
                 "muslabel",
